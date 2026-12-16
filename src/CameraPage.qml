@@ -12,6 +12,7 @@ import Sailfish.Media 1.0
 import Sailfish.Policy 1.0
 import com.jolla.camera 1.0
 import com.jolla.settings.system 1.0
+import org.nemomobile.systemsettings 1.0
 import "capture"
 import "gallery"
 
@@ -59,11 +60,12 @@ Page {
     allowedOrientations: captureView.inButtonLayout ? page.orientation : Orientation.All
     cutoutMode: CutoutMode.FullScreen
 
-    // Back returns from the camera roll or ends the alternative preview; the
-    // launcher key leaves the camera itself.
+    // Back returns from the camera roll, ends the alternative preview or else leaves the
+    // camera, though not in the middle of a capture.
     SoftKeys.left: page.galleryActive ? backToViewfinder
                    : page.previewDisplay && page.previewDisplay.requested
-                     ? endPreviewDisplay : lens
+                     ? endPreviewDisplay
+                     : captureView.idle ? null : backWhileCapturing
     SoftKeys.menu: page.galleryActive && galleryLoader.item ? galleryLoader.item.menu : cameraMenu
 
     SoftKeyAction {
@@ -83,14 +85,15 @@ Page {
         }
     }
 
-    SoftKeyAction {
-        id: lens
+    DeviceInfo {
+        id: deviceInfo
+    }
 
-        //% "Lens"
-        text: qsTrId("camera-la-softkey_lens")
-        enabled: captureView.idle && captureView.camera.hasCameraOnBothSides
-                 && (!page.previewDisplay || !page.previewDisplay.requested)
-        onTriggered: captureView.switchToNextCamera()
+    SoftKeyAction {
+        id: backWhileCapturing
+
+        actionType: SoftKeyAction.BackAction
+        enabled: false
     }
 
     // Listed by visible when the menu opens; enabled is read live, so the items gray out
@@ -105,6 +108,19 @@ Page {
                     qsTrId("camera-me-photo_mode")
             enabled: captureView.idle
             onDelayedClick: Settings.global.captureMode = Settings.global.captureMode === "image" ? "video" : "image"
+        }
+
+        MenuItem {
+            text: deviceInfo.hasFeature(DeviceInfo.FeatureKeypad)
+                  ? //: Switches to the next camera; the left and right keys of the D-pad do the same
+                    //% "Lens (D-pad L/R)"
+                    qsTrId("camera-me-lens_dpad")
+                  : //: Switches to the next camera
+                    //% "Lens"
+                    qsTrId("camera-me-lens")
+            visible: captureView.camera.hasCameraOnBothSides
+            enabled: captureView.idle && (!page.previewDisplay || !page.previewDisplay.requested)
+            onDelayedClick: captureView.switchCamera(1)
         }
 
         MenuItem {

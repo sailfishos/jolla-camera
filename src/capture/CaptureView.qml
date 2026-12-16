@@ -220,32 +220,20 @@ FocusScope {
         _triggerCapture()
     }
 
-    // Inert unless idle and the camera is up, as the touch toggle is. A device outside
-    // the list goes to its first entry.
-    function switchToNextCamera() {
+    // Inert unless idle and the camera is up, as the touch toggle is, or if the
+    // alternative preview is on. A device outside the list goes to its first entry.
+    function switchCamera(steps) {
         if (!idle || _cameraChanging || camera.cameraStatus !== Camera.ActiveStatus
-                || _cameraIds.length < 2) {
+                || _cameraIds.length < 2 || (viewfinder && viewfinder.displayStream.requested)) {
             return
         }
-        var next = _cameraIds[(_cameraIds.indexOf(camera.deviceId) + 1) % _cameraIds.length]
+        var count = _cameraIds.length
+        var index = _cameraIds.indexOf(camera.deviceId)
+        var next = _cameraIds[index < 0 ? 0 : (index + steps + count) % count]
         if (next !== camera.deviceId) {
             Settings.deviceId = next
             camera.digitalZoom = 1.0
         }
-    }
-
-    // One step along the exposure compensation values, which run from the brightest
-    // down, so a step up is a step towards the front of the list.
-    function _adjustExposure(steps) {
-        var values = Settings.global.exposureCompensationValues
-        var index = values.indexOf(Settings.global.exposureCompensation)
-        if (index < 0) {
-            index = values.indexOf(0)
-        }
-        if (captureOverlay) {
-            captureOverlay.showExposure()
-        }
-        Settings.global.exposureCompensation = values[Math.max(0, Math.min(values.length - 1, index - steps))]
     }
 
     // A tenth of the range per step, clamped. The maximum is read here, as the pinch
@@ -1089,16 +1077,18 @@ FocusScope {
             event.accepted = true
         }
 
-        // The arrows are the viewfinder's own, repeats included: Up and Down zoom, Left
-        // and Right step the exposure. An inert press at a limit is still taken rather
-        // than left to walk the focus somewhere.
+        // The arrows are the viewfinder's own: Up and Down zoom, repeats included, Left
+        // and Right switch the camera. An inert press is still taken rather than left to
+        // walk the focus somewhere.
         if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
             _zoomBy(event.key === Qt.Key_Up ? 1 : -1)
             event.accepted = true
             return
         }
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
-            _adjustExposure(event.key === Qt.Key_Right ? 1 : -1)
+            if (!event.isAutoRepeat) {
+                switchCamera(event.key === Qt.Key_Right ? 1 : -1)
+            }
             event.accepted = true
             return
         }
